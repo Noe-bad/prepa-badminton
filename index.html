@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Coach Badminton – Prépa Explosivité (10 semaines)</title>
+  <meta name="description" content="Gestion d'entraînement physique (badminton) avec Supabase – Auth, suivi, progression, minuteur, notes." />
+
+  <!-- Icons & fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><path fill='%2300c16a' d='M4 36 28 4l6 4L10 40z'/><path fill='%2300c16a' d='M18 44 42 12l6 4L24 48z'/><circle cx='50' cy='50' r='10' fill='%23fff'/><circle cx='50' cy='50' r='6' fill='%2300c16a'/></svg>">
+
+  <!-- Chart.js for progression graphs -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+  <!-- Supabase JS -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.1/dist/umd/supabase.min.js" defer></script>
+
+  <style>
+    :root{
+      --bg: #0f1216; /* dark */
+      --bg-soft:#161a20;
+      --card:#121820;
+      --text:#e9eef4;
+      --muted:#9fb0c0;
+      --brand:#00c16a;
+      --brand-2:#18a8fe;
+      --danger:#ff6b6b;
+      --ok:#22c55e;
+      --ring:0 0 0 3px rgba(0,193,106,0.3);
+    }
+    :root.light{
+      --bg:#f7fafc; /* light */
+      --bg-soft:#eef3f8;
+      --card:#ffffff;
+      --text:#0e1420;
+      --muted:#5c6b7b;
+      --brand:#06b56f;
+      --brand-2:#0e8ef2;
+      --danger:#de3952;
+      --ok:#16a34a;
+      --ring:0 0 0 3px rgba(14,142,242,0.25);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif; background:var(--bg); color:var(--text);
+      display:grid; grid-template-rows:auto 1fr; min-height:100vh;
+    }
+    header{
+      position:sticky; top:0; z-index:50; background:linear-gradient(180deg,var(--bg),rgba(0,0,0,0));
+      padding:12px 16px; backdrop-filter:saturate(1.1) blur(6px);
+    }
+    .topbar{display:flex; align-items:center; gap:12px;}
+    .brand{display:flex; align-items:center; gap:8px; font-weight:800; letter-spacing:.3px}
+    .brand .logo{width:28px;height:28px; display:grid; place-items:center; border-radius:10px; background:linear-gradient(135deg,var(--brand),var(--brand-2));}
+    .top-actions{margin-left:auto; display:flex; gap:8px; align-items:center}
+    button, .btn{appearance:none; border:1px solid transparent; background:var(--brand); color:white; font-weight:600; padding:10px 14px; border-radius:12px; cursor:pointer; transition:.2s ease; box-shadow:0 6px 24px rgba(0,193,106,.25)}
+    button:hover{filter:brightness(1.05)}
+    button.secondary{background:transparent; border-color:rgba(255,255,255,.08); color:var(--text)}
+    button.ghost{background:transparent; border-color:transparent}
+    button.warn{background:var(--danger)}
+    .icon-btn{width:40px;height:40px; display:grid; place-items:center; border-radius:12px}
+
+    main{display:grid; grid-template-columns:280px 1fr; gap:16px; padding:16px;}
+    nav.sidebar{position:sticky; top:64px; height:calc(100vh - 64px); overflow:auto; background:var(--card); border:1px solid rgba(255,255,255,.06); border-radius:16px; padding:12px}
+    .nav-item{display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:12px; color:var(--text); text-decoration:none; font-weight:600}
+    .nav-item.active,.nav-item:hover{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));}
+
+    .content{min-height:60vh;}
+    .grid{display:grid; gap:16px}
+    .grid.cols-3{grid-template-columns:repeat(3,1fr)}
+    .grid.cols-2{grid-template-columns:repeat(2,1fr)}
+    .card{background:var(--card); border:1px solid rgba(255,255,255,.06); border-radius:16px; padding:16px}
+    .card h3{margin:0 0 6px 0}
+    .muted{color:var(--muted)}
+    .row{display:flex; gap:12px; align-items:center; flex-wrap:wrap}
+    .spacer{flex:1}
+    input, select, textarea{width:100%; padding:10px 12px; border-radius:12px; border:1px solid rgba(255,255,255,.08); background:var(--bg-soft); color:var(--text); outline:none}
+    input:focus, select:focus, textarea:focus{box-shadow:var(--ring); border-color:transparent}
+    label{font-size:.85rem; color:var(--muted); margin-bottom:6px; display:block}
+    .pill{display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; background:rgba(255,255,255,.06); font-weight:700; font-size:.8rem}
+    .tag{padding:4px 8px; border-radius:8px; background:rgba(255,255,255,.08); font-weight:600; font-size:.75rem}
+    .kpi{font-size:1.8rem; font-weight:800}
+    .table{width:100%; border-collapse:collapse}
+    .table th,.table td{padding:10px; border-bottom:1px dashed rgba(255,255,255,.08); text-align:left}
+
+    .hidden{display:none !important}
+    .center{display:grid; place-items:center}
+
+    /* Responsive */
+    @media (max-width: 980px){
+      main{grid-template-columns:1fr}
+      nav.sidebar{position:static; height:auto}
+      .grid.cols-3{grid-template-columns:1fr}
+      .grid.cols-2{grid-template-columns:1fr}
+    }
+
+    /* Auth screen */
+    .auth-wrap{min-height:70vh; display:grid; place-items:center}
+    .auth-card{max-width:520px; width:100%}
+
+    /* Progress ring */
+    .ring{--p:0; --size:44px; width:var(--size); height:var(--size); border-radius:50%; background:
+      conic-gradient(var(--brand) calc(var(--p)*1%), rgba(255,255,255,.12) 0);
+      position:relative}
+    .ring::after{content:attr(data-label); position:absolute; inset:4px; border-radius:50%; background:var(--card); display:grid; place-items:center; font-weight:800; font-size:.85rem}
+
+    /* Checkbox set */
+    .set-item{display:flex; align-items:center; gap:10px; padding:10px; border-radius:12px; background:var(--bg-soft); border:1px solid rgba(255,255,255,.06)}
+    .set-item.done{opacity:.6; text-decoration:line-through}
+
+    /* Timer */
+    .timer{font-size:2rem; font-weight:800}
+
+    /* Utility */
+    .sr-only{position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0}
+  </style>
+</head>
+<body>
+  <!--
+    ========================================================
+    ⚙️ SUPABASE – SCHEMA RECOMMANDÉ (exécuter en SQL editor)
+    ========================================================
+
+    -- 1) Profils (conserve date de début du programme et préférences)
+    create table if not exists public.profiles (
+      id uuid primary key references auth.users on delete cascade,
+      created_at timestamp with time zone default now(),
+      program_start_date date, -- date de démarrage du module 1
+      theme text default 'dark'
+    );
+
+    -- 2) Séances (une entrée par séance lancée)
+    create table if not exists public.sessions (
+      id uuid primary key default gen_random_uuid(),
+      user_id uuid not null references auth.users on delete cascade,
+      module text not null,
+      week int not null,
+      day int not null, -- 1..3
+      started_at timestamptz default now(),
+      finished_at timestamptz,
+      notes text,
+      perceived_exertion int, -- RPE 1..10
+      total_volume numeric
+    );
+
+    -- 3) Sets (journaux de chaque série)
+    create table if not exists public.set_logs (
+      id uuid primary key default gen_random_uuid(),
+      session_id uuid references public.sessions on delete cascade,
+      user_id uuid not null references auth.users on delete cascade,
+      exercise text not null,
+      set_index int not null, -- 1..N
+      target_reps int,
+      target_weight numeric,
+      rest_seconds int,
+      done boolean default false,
+      completed_at timestamptz,
+      achieved_reps int,
+      achieved_weight numeric
+    );
+
+    -- 4) Notes rapides
+    create table if not exists public.notes (
+      id uuid primary key default gen_random_uuid(),
+      user_id uuid not null references auth.users on delete cascade,
+      created_at timestamptz default now(),
+      content text
+    );
+
+    -- 5) Indicateurs de progression (libres)
+    create table if not exists public.progress_metrics (
+      id uuid primary key default gen_random_uuid(),
+      user_id uuid not null references auth.users on delete cascade,
+      date date not null,
+      metric text not null, -- ex: 'volume_total', 'rameur_200m_best'
+      value numeric
+    );
+
+    -- 🔐 RLS (Row Level Security)
+    alter table public.profiles enable row level security;
+    alter table public.sessions enable row level security;
+    alter table public.set_logs enable row level security;
+    alter table public.notes enable row level security;
+    alter table public.progress_metrics enable row level security;
+
+    create policy "Self access" on public.profiles
+      for all using (auth.uid() = id) with check (auth.uid() = id);
+
+    create policy "Own rows" on public.sessions
+      for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+    create policy "Own rows" on public.set_logs
+      for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+    create policy "Own rows" on public.notes
+      for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+    create policy "Own rows" on public.progress_metrics
+      for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  -->
+
+  <header>
+    <div class="topbar">
+      <div class="brand">
+        <span class="logo">🏸</span>
+        <span>Coach Badminton</span>
+        <span class="tag">Module 1 – Explosivité (10 semaines)</span>
+      </div>
+      <div class="top-actions">
+        <button id="themeToggle" class="icon-btn secondary" title="Mode clair/sombre" aria-label="Mode clair/sombre">🌓</button>
+        <button id="logoutBtn" class="secondary hidden">Se déconnecter</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <nav class="sidebar">
+      <a class="nav-item active" data-view="dashboard">🏠 Accueil</a>
+      <a class="nav-item" data-view="workouts">💪 Entraînements</a>
+      <a class="nav-item" data-view="progress">📈 Progression</a>
+      <a class="nav-item" data-view="notes">📝 Notes</a>
+      <hr style="border-color:rgba(255,255,255,.08)">
+      <a class="nav-item" data-view="settings">⚙️ Réglages</a>
+      <div class="muted" style="padding:12px">Connecté : <span id="whoami">—</span></div>
+    </nav>
+
+    <section class="content">
+      <!-- AUTH -->
+      <div id="view-auth" class="auth-wrap hidden">
+        <div class="card auth-card">
+          <h2>Connexion / Création de compte</h2>
+          <p class="muted">Email + mot de passe via Supabase</p>
+          <div class="row">
+            <div style="flex:1">
+              <label>Email</label>
+              <input id="authEmail" type="email" placeholder="vous@exemple.com" autocomplete="email">
+            </div>
+            <div style="flex:1">
+              <label>Mot de passe</label>
+              <input id="authPassword" type="password" placeholder="••••••••" autocomplete="current-password">
+            </div>
+          </div>
+          <div class="row">
+            <button id="loginBtn">Se connecter</button>
+            <button id="signupBtn" class="secondary">Créer un compte</button>
+            <div class="spacer"></div>
+            <button id="resetBtn" class="ghost">Mot de passe oublié</button>
+          </div>
+          <div id="authMsg" class="muted" style="margin-top:8px"></div>
+        </div>
+      </div>
+
+      <!-- DASHBOARD -->
+      <div id="view-dashboard" class="grid cols-2">
+        <div class="card">
+          <div class="row">
+            <h3>Votre séance du jour</h3>
+            <div class="spacer"></div>
+            <div class="pill" id="weekPill">Semaine —</div>
+          </div>
+          <div id="todayWorkout">
+            <p class="muted">Définissez la date de début dans Réglages, ou lancez une séance ci-dessous.</p>
+          </div>
+          <div class="row" style="margin-top:12px">
+            <button id="startWorkoutBtn">▶️ Lancer la séance</button>
+            <button id="markDoneBtn" class="secondary">✅ Séance terminée</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Récap rapide</h3>
+          <div class="grid cols-3">
+            <div>
+              <div class="muted">Séances terminées</div>
+              <div class="kpi" id="kpiSessions">0</div>
+            </div>
+            <div>
+              <div class="muted">Volume total</div>
+              <div class="kpi" id="kpiVolume">0</div>
+            </div>
+            <div>
+              <div class="muted">Meilleur 200m rameur</div>
+              <div class="kpi" id="kpiRower">—</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Minuteur de repos</h3>
+          <div class="row">
+            <div class="timer" id="timerDisplay">00:30</div>
+            <div class="ring" id="timerRing" data-label="0%" style="--p:0"></div>
+            <div class="spacer"></div>
+            <input type="number" id="restInput" min="5" step="5" value="30" style="width:110px"> <span class="muted">sec</span>
+            <button id="startTimer" class="secondary">Démarrer</button>
+            <button id="stopTimer" class="ghost">Stop</button>
+          </div>
+          <audio id="beep" preload="auto"></audio>
+        </div>
+
+        <div class="card">
+          <h3>Historique récent</h3>
+          <table class="table" id="historyTable">
+            <thead><tr><th>Date</th><th>Module</th><th>Semaine</th><th>Jour</th><th>Volume</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- WORKOUTS -->
+      <div id="view-workouts" class="hidden">
+        <div class="card">
+          <div class="row">
+            <h3>Planification</h3>
+            <div class="spacer"></div>
+            <select id="moduleSelect"></select>
+            <select id="weekSelect"></select>
+            <select id="daySelect"></select>
+          </div>
+          <div id="workoutDetail" style="margin-top:10px"></div>
+        </div>
+      </div>
+
+      <!-- PROGRESSION -->
+      <div id="view-progress" class="hidden grid cols-2">
+        <div class="card">
+          <h3>Charges & Volume</h3>
+          <canvas id="chartVolume" height="220"></canvas>
+        </div>
+        <div class="card">
+          <h3>Rameur</h3>
+          <canvas id="chartRower" height="220"></canvas>
+        </div>
+        <div class="card">
+          <h3>Historique détaillé</h3>
+          <table class="table" id="progressTable">
+            <thead><tr><th>Date</th><th>Exercice</th><th>Séries</th><th>Reps</th><th>Poids</th><th>Volume</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- NOTES -->
+      <div id="view-notes" class="hidden">
+        <div class="card">
+          <h3>Notes personnelles</h3>
+          <textarea id="noteInput" rows="6" placeholder="Ressenti, douleurs, objectifs…"></textarea>
+          <div class="row" style="margin-top:10px">
+            <button id="saveNoteBtn">Enregistrer la note</button>
+          </div>
+          <div id="notesList" style="margin-top:10px"></div>
+        </div>
+      </div>
+
+      <!-- SETTINGS -->
+      <div id="view-settings" class="hidden grid cols-2">
+        <div class="card">
+          <h3>Réglages du programme</h3>
+          <label>Date de début du Module 1</label>
+          <input type="date" id="startDate">
+          <div class="row" style="margin-top:10px">
+            <button id="saveSettingsBtn">Sauvegarder</button>
+          </div>
+          <p class="muted" style="margin-top:10px">🛈 La séance du jour est calculée automatiquement selon la semaine en cours (3 séances/semaine, repos ≥1 jour recommandé).</p>
+        </div>
+        <div class="card">
+          <h3>Importer de nouveaux modules</h3>
+          <p class="muted">Vous pouvez ajouter d'autres modules (Hypertrophie, Prépa tournoi, Cardio intensif) en important un JSON compatible ci-dessous. Ils seront stockés dans votre navigateur et dans Supabase (optionnel).</p>
+          <input type="file" id="importJson" accept="application/json">
+          <div class="row" style="margin-top:10px">
+            <button id="exportJsonBtn" class="secondary">Exporter le module actuel en JSON</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <template id="tpl-exercise">
+    <div class="card">
+      <div class="row"><h4 class="ex-name"></h4><div class="spacer"></div><span class="tag ex-meta"></span></div>
+      <div class="grid" style="gap:10px">
+        <div class="row" style="gap:8px">
+          <label class="sr-only">Poids</label>
+          <input class="ex-weight" type="number" placeholder="Poids (kg)" min="0" step="0.5" style="max-width:150px">
+          <label class="sr-only">Repos (sec)</label>
+          <input class="ex-rest" type="number" placeholder="Repos (sec)" min="5" step="5" value="60" style="max-width:150px">
+        </div>
+        <div class="sets"></div>
+      </div>
+    </div>
+  </template>
+
+  <script>
+  // ==============================
+  // 🔗 SUPABASE – CONFIG
+  // ==============================
+  const SUPABASE_URL = 'https://wwnsrgivnutwvhsfwasb.supabase.co';
+  const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind3bnNyZ2l2bnV0d3Zoc2Z3YXNiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTYyOTI3ODIsImV4cCI6MjA3MTg2ODc4Mn0.WcfhPJMiQh-_gPPPFTrjjtbPInStZTNU6hPToxlj4HQ';
+  const supa = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  // ==============================
+  // 🧠 STATE & HELPERS
+  // ==============================
+  const state = {
+    user: null,
+    profile: null,
+    activeView: 'dashboard',
+    // store program modules (can be extended via JSON import)
+    modules: {},
+    currentModule: 'Module 1 – Explosivité',
+    programStart: null,
+    charts: {}
+  };
+  const $ = sel => document.querySelector(sel);
+  const $$ = sel => Array.from(document.querySelectorAll(sel));
+  const fmtDate = d => new Date(d).toLocaleDateString('fr-FR');
+  const clamp = (n,a,b)=>Math.max(a,Math.min(b,n));
+
+  // Theme
+  function applyTheme(theme){
+    if(theme==='light') document.documentElement.classList.add('light');
+    else document.documentElement.classList.remove('light');
+    localStorage.setItem('theme', theme);
+  }
+
+  // ==============================
+  // 📦 DEFAULT PROGRAM (Module 1)
+  // ==============================
+  // Structure: modules[moduleName].weeks[weekNumber][dayNumber] = { title, warmup, exercises:[{ name, sets, reps, rest, notes? }], finisher }
+  state.modules[state.currentModule] = {
+    weeks: {}
+  };
+
+  // Helper to add weeks
+  function addWeek(range, plan){
+    for(const w of range){
+      state.modules[state.currentModule].weeks[w] = plan[w] ?? plan.default;
+    }
+  }
+
+  // Build weeks from user description
+  const W1_3 = {
+    default: {
+      1: {title:'Jambes & Core', warmup:'rameur 5 min + mobilité', exercises:[
+        {name:'Squat haltères', sets:3, reps:10, rest:60},
+        {name:'Fentes avant haltères', sets:3, reps:'8/jambe', rest:60},
+        {name:'Soulevé de terre jambes tendues', sets:3, reps:10, rest:60},
+        {name:'Pont fessier (haltère sur bassin)', sets:3, reps:12, rest:60},
+        {name:'Planche', sets:3, reps:'40s', rest:45}
+      ], finisher:'rameur 5×200m (80%, récup 60s)'},
+      2: {title:'Haut du corps', exercises:[
+        {name:'Pompes', sets:3, reps:12, rest:60},
+        {name:'Rowing haltères', sets:3, reps:12, rest:60},
+        {name:'Développé militaire haltères', sets:3, reps:10, rest:60},
+        {name:'Curl biceps', sets:3, reps:12, rest:45},
+        {name:'Gainage latéral', sets:3, reps:'30s/côté', rest:45}
+      ], finisher:'rameur 8×100m sprint (récup 30s)'},
+      3: {title:'Explosivité', exercises:[
+        {name:'Shadow badminton', sets:1, reps:'3 min rapide', rest:0},
+        {name:'Squats sautés', sets:3, reps:10, rest:60},
+        {name:'Bonds latéraux', sets:3, reps:'10/côté', rest:45},
+        {name:'Fentes sautées', sets:3, reps:'8/jambe', rest:60},
+        {name:'Burpees explosifs', sets:3, reps:8, rest:60},
+        {name:'Mountain climbers', sets:3, reps:20, rest:45}
+      ], finisher:'sprints 6×10m (repos 30s)'}
+    }
+  };
+  const W4_7 = {
+    default: {
+      1: {title:'Jambes explosives', exercises:[
+        {name:'Goblet squat sauté', sets:4, reps:8, rest:75},
+        {name:'Fentes latérales haltères', sets:3, reps:'8/jambe', rest:60},
+        {name:'Hip Thrust explosif', sets:4, reps:10, rest:75},
+        {name:'Soulevé de terre unilatéral', sets:3, reps:'8/jambe', rest:60},
+        {name:'Planche dynamique (toucher épaules)', sets:3, reps:12, rest:45}
+      ], finisher:'sprint 6×20m (repos 40s)'},
+      2: {title:'Haut du corps (explosif)', exercises:[
+        {name:'Pompes claquées', sets:3, reps:8, rest:75},
+        {name:'Rowing haltères', sets:4, reps:10, rest:60},
+        {name:'Développé militaire haltères', sets:3, reps:8, rest:60},
+        {name:'Curl biceps + extension triceps', sets:3, reps:'10 chacun', rest:45},
+        {name:'Russian twists (haltère)', sets:3, reps:20, rest:45}
+      ], finisher:'rameur 10×150m max (repos 30s)'},
+      3: {title:'Explosivité badminton', exercises:[
+        {name:'Drop jumps (petit banc)', sets:4, reps:8, rest:75},
+        {name:'Sauts latéraux rapides', sets:4, reps:'20s', rest:45},
+        {name:'Sprint court (5–10m)', sets:6, reps:1, rest:30},
+        {name:'Fentes sautées', sets:3, reps:'10/jambe', rest:60},
+        {name:'Burpees explosifs', sets:3, reps:10, rest:60}
+      ], finisher:'shadow badminton 5×45s (repos 45s)'}
+    }
+  };
+  const W8_10 = {
+    default: {
+      1: {title:'Jambes lourdes + explosivité', exercises:[
+        {name:'Squat haltères lourd', sets:4, reps:6, rest:90},
+        {name:'Fentes latérales haltères', sets:3, reps:'8/jambe', rest:60},
+        {name:'Hip thrust explosif', sets:4, reps:8, rest:75},
+        {name:'Planche + rotations haltère', sets:3, reps:20, rest:45}
+      ], finisher:'intervalles badminton 8×15s (repos 45s)'},
+      2: {title:'Haut du corps explosif', exercises:[
+        {name:'Pompes claquées', sets:4, reps:8, rest:75},
+        {name:'Tractions ou rowing lourd', sets:4, reps:'max', rest:90},
+        {name:'Développé militaire haltères', sets:3, reps:8, rest:60},
+        {name:'Curl + extension triceps', sets:3, reps:'10 chacun', rest:45},
+        {name:'Gainage dynamique (dead bug, hollow hold)', sets:3, reps:'30s', rest:45}
+      ], finisher:'rameur 6×250m max (repos 45s)'},
+      3: {title:'Simulation match', exercises:[
+        {name:'Shadow badminton rapide', sets:5, reps:'1 min', rest:45},
+        {name:'Box jumps', sets:4, reps:6, rest:75},
+        {name:'Bonds latéraux rapides', sets:4, reps:'25s', rest:45},
+        {name:'Sprint 10–20m', sets:8, reps:1, rest:45},
+        {name:'Burpees explosifs', sets:3, reps:12, rest:60}
+      ], finisher:'"V court" 6×30s (avant/arrière/latéral)'}
+    }
+  };
+  // Populate 1..10 weeks
+  addWeek([1,2,3], W1_3);
+  addWeek([4,5,6,7], W4_7);
+  addWeek([8,9,10], W8_10);
+
+  // ==============================
+  // 🔐 AUTH
+  // ==============================
+  async function refreshAuthUI(){
+    const { data: { user } } = await supa.auth.getUser();
+    state.user = user;
+    $('#logoutBtn').classList.toggle('hidden', !user);
+    $('#view-auth').classList.toggle('hidden', !!user);
+    document.querySelector('nav.sidebar').style.display = user? 'block':'none';
+    document.querySelector('#view-dashboard').classList.toggle('hidden', !user);
+    $('#whoami').textContent = user? user.email : '—';
+    if(user){ await ensureProfile(); await loadDashboard(); await populateWorkouts(); await refreshHistory(); await drawCharts(); loadNotes(); loadSettingsUI(); }
+  }
+
+  async function ensureProfile(){
+    const { data, error } = await supa.from('profiles').select('*').eq('id', state.user.id).single();
+    if(!data){
+      const { error:insErr } = await supa.from('profiles').insert({ id: state.user.id, program_start_date: null, theme: localStorage.getItem('theme')||'dark' });
+      if(insErr) console.error(insErr);
+      state.profile = { program_start_date: null, theme: localStorage.getItem('theme')||'dark' };
+    } else {
+      state.profile = data;
+      if(data.theme) applyTheme(data.theme);
+      state.programStart = data.program_start_date? new Date(data.program_start_date) : null;
+    }
+  }
+
+  $('#loginBtn')?.addEventListener('click', async ()=>{
+    const email = $('#authEmail').value.trim();
+    const password = $('#authPassword').value;
+    const { error } = await supa.auth.signInWithPassword({ email, password });
+    $('#authMsg').textContent = error? error.message : 'Connecté !';
+    if(!error) refreshAuthUI();
+  });
+
+  $('#signupBtn')?.addEventListener('click', async ()=>{
+    const email = $('#authEmail').value.trim();
+    const password = $('#authPassword').value;
+    const { error } = await supa.auth.signUp({ email, password });
+    $('#authMsg').textContent = error? error.message : 'Vérifiez vos emails pour confirmer le compte.';
+  });
+
+  $('#resetBtn')?.addEventListener('click', async ()=>{
+    const email = $('#authEmail').value.trim();
+    const { error } = await supa.auth.resetPasswordForEmail(email, { redirectTo: location.href });
+    $('#authMsg').textContent = error? error.message : 'Email de réinitialisation envoyé (si le compte existe).';
+  });
+
+  $('#logoutBtn')?.addEventListener('click', async ()=>{
+    await supa.auth.signOut();
+    refreshAuthUI();
+  });
+
+  // ==============================
+  // 🧭 NAVIGATION
+  // ==============================
+  $$('.nav-item').forEach(a=>a.addEventListener('click', (e)=>{
+    $$('.nav-item').forEach(n=>n.classList.remove('active'));
+    a.classList.add('active');
+    const view = a.getAttribute('data-view');
+    ['dashboard','workouts','progress','notes','settings','auth'].forEach(v=>$('#view-'+v)?.classList.add('hidden'));
+    $('#view-'+view)?.classList.remove('hidden');
+    state.activeView = view;
+    if(view==='progress') drawCharts();
+  }));
+
+  // ==============================
+  // 🗓️ DASHBOARD – séance du jour
+  // ==============================
+  function getCurrentWeek(){
+    if(!state.programStart) return null;
+    const now = new Date();
+    const diff = Math.floor((now - new Date(state.programStart)) / (1000*60*60*24));
+    const week = Math.floor(diff/7) + 1; // week index 1..10
+    return clamp(week,1,10);
+  }
+
+  function getDayOfWeekForTraining(){
+    // 3 séances / semaine -> map jours réels vers Jour 1/2/3 (espacés)
+    const dow = new Date().getDay(); // 0 dim..6 sam
+    // heuristique: Lun->Jour1, Mer->Jour2, Ven->Jour3; sinon prochain
+    if(dow<=2) return 1; if(dow<=4) return 2; return 3;
+  }
+
+  async function loadDashboard(){
+    const week = getCurrentWeek();
+    $('#weekPill').textContent = week? `Semaine ${week}` : 'Semaine —';
+    const day = getDayOfWeekForTraining();
+    const plan = state.modules[state.currentModule].weeks[week||1]?.[day];
+    if(!plan){ $('#todayWorkout').innerHTML = '<p class="muted">Aucun plan défini.</p>'; return; }
+    $('#todayWorkout').innerHTML = renderWorkoutHTML(plan, week||1, day);
+  }
+
+  function renderWorkoutHTML(plan, week, day){
+    const exList = plan.exercises.map(ex=>`<li>${ex.name} — <b>${ex.sets}×${ex.reps}</b> · repos ${ex.rest||60}s</li>`).join('');
+    return `
+      <div class="row">
+        <div class="pill">${plan.title||'Séance'}</div>
+        <div class="spacer"></div>
+        <div class="tag">S${week} · J${day}</div>
+      </div>
+      ${plan.warmup?`<p><b>Échauffement:</b> ${plan.warmup}</p>`:''}
+      <ul>${exList}</ul>
+      ${plan.finisher?`<p><b>Finisher:</b> ${plan.finisher}</p>`:''}
+    `;
+  }
+
+  $('#startWorkoutBtn')?.addEventListener('click', ()=>{
+    const week = getCurrentWeek() || 1;
+    const day = getDayOfWeekForTraining();
+    openWorkoutDetail(state.currentModule, week, day, true);
+    document.querySelector('[data-view="workouts"]').click();
+  });
+
+  $('#markDoneBtn')?.addEventListener('click', async ()=>{
+    const week = getCurrentWeek() || 1;
+    const day = getDayOfWeekForTraining();
+    await finishOrCreateSession(week, day);
+    await refreshHistory(); await drawCharts();
+  });
+
+  // ==============================
+  // 📋 WORKOUT DETAIL
+  // ==============================
+  function populateWorkouts(){
+    // Module select
+    const ms = $('#moduleSelect'); ms.innerHTML = '';
+    Object.keys(state.modules).forEach(name=>{
+      const opt = document.createElement('option'); opt.value = name; opt.textContent = name; if(name===state.currentModule) opt.selected=true; ms.appendChild(opt);
+    });
+    // Weeks 1..10
+    const ws = $('#weekSelect'); ws.innerHTML='';
+    for(let w=1; w<=10; w++){ const o=document.createElement('option'); o.value=w; o.textContent='Semaine '+w; if(w===(getCurrentWeek()||1)) o.selected=true; ws.appendChild(o);}    
+    // Day 1..3
+    const ds = $('#daySelect'); ds.innerHTML='';
+    for(let d=1; d<=3; d++){ const o=document.createElement('option'); o.value=d; o.textContent='Jour '+d; if(d===getDayOfWeekForTraining()) o.selected=true; ds.appendChild(o);}    
+
+    const render = ()=>{
+      const mod = ms.value; const w = +ws.value; const d = +ds.value;
+      openWorkoutDetail(mod, w, d, false);
+    };
+    ms.onchange=ws.onchange=ds.onchange=render; render();
+  }
+
+  function openWorkoutDetail(module, week, day, autoStart){
+    const plan = state.modules[module].weeks[week]?.[day];
+    if(!plan){ $('#workoutDetail').innerHTML = '<p class="muted">Pas de plan.</p>'; return; }
+    $('#workoutDetail').innerHTML = '';
+
+    // Header
+    const header = document.createElement('div'); header.className='row';
+    header.innerHTML = `<h3>${plan.title||'Séance'}</h3><div class='spacer'></div><span class='tag'>${module}</span><span class='tag'>S${week}</span><span class='tag'>J${day}</span>`;
+    $('#workoutDetail').appendChild(header);
+    if(plan.warmup){ const p=document.createElement('p'); p.innerHTML = `<b>Échauffement:</b> ${plan.warmup}`; $('#workoutDetail').appendChild(p); }
+
+    // Exercises
+    plan.exercises.forEach((ex, idx)=>{
+      const t = document.getElementById('tpl-exercise');
+      const node = t.content.cloneNode(true);
+      node.querySelector('.ex-name').textContent = ex.name;
+      node.querySelector('.ex-meta').textContent = `${ex.sets}×${ex.reps}${ex.rest?` · ${ex.rest}s`:''}`;
+      const setsWrap = node.querySelector('.sets');
+      for(let i=1;i<=ex.sets;i++){
+        const div = document.createElement('div'); div.className='set-item';
+        div.innerHTML = `<input type='checkbox' class='chk'> <span> Série <b>${i}</b> — Cible: ${ex.reps}</span> <div class='spacer'></div>
+          <input type='number' class='rep-in' placeholder='reps' min='0' style='max-width:80px'>
+          <input type='number' class='kg-in' placeholder='kg' min='0' step='0.5' style='max-width:90px'>
+          <button class='secondary icon-btn rest-btn' title='Minuteur repos'>⏱️</button>`;
+        setsWrap.appendChild(div);
+      }
+      $('#workoutDetail').appendChild(node);
+    });
+
+    if(plan.finisher){ const p=document.createElement('p'); p.innerHTML = `<b>Finisher:</b> ${plan.finisher}`; $('#workoutDetail').appendChild(p); }
+
+    // Controls
+    const row = document.createElement('div'); row.className='row'; row.style.marginTop='12px';
+    row.innerHTML = `<button id='saveWorkoutBtn'>💾 Sauvegarder</button> <button id='finishWorkoutBtn' class='secondary'>✅ Séance terminée</button>`;
+    $('#workoutDetail').appendChild(row);
+
+    attachExerciseHandlers(module, week, day);
+    if(autoStart) startOrResumeSession(module, week, day);
+  }
+
+  // ==============================
+  // ⏱️ TIMER (global + par set)
+  // ==============================
+  let timerInterval = null; let timerTarget = 30; let timerStartTs = 0;
+  const beepEl = document.getElementById('beep');
+  function playBeep(){
+    try{ const ctx = new (window.AudioContext||window.webkitAudioContext)(); const o=ctx.createOscillator(); const g=ctx.createGain(); o.type='sine'; o.frequency.value=880; o.connect(g); g.connect(ctx.destination); g.gain.setValueAtTime(0.001, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime+0.02); o.start(); o.stop(ctx.currentTime+0.25); }catch(e){ /* ignore */ }
+    if(navigator.vibrate) navigator.vibrate([80,40,120]);
+  }
+  function updateTimerUI(rem, total){
+    $('#timerDisplay').textContent = new Date(rem*1000).toISOString().substr(14,5);
+    const p = Math.round(100*(1 - rem/total));
+    $('#timerRing').style.setProperty('--p', p);
+    $('#timerRing').setAttribute('data-label', p+'%');
+  }
+  function startTimer(sec){
+    clearInterval(timerInterval); timerTarget = sec; timerStartTs = Date.now();
+    let remaining = sec; updateTimerUI(remaining, sec);
+    timerInterval = setInterval(()=>{
+      remaining = Math.max(0, sec - Math.floor((Date.now()-timerStartTs)/1000));
+      updateTimerUI(remaining, sec);
+      if(remaining<=0){ clearInterval(timerInterval); playBeep(); }
+    }, 200);
+  }
+  $('#startTimer').addEventListener('click', ()=> startTimer(parseInt($('#restInput').value||30)));
+  $('#stopTimer').addEventListener('click', ()=> clearInterval(timerInterval));
+
+  function attachExerciseHandlers(module, week, day){
+    // per-set rest buttons
+    $$('#workoutDetail .rest-btn').forEach((btn)=>{
+      btn.addEventListener('click', ()=>{
+        const parent = btn.closest('.set-item');
+        const rest = parseInt(btn.closest('.card').querySelector('.ex-rest')?.value || 60);
+        startTimer(rest);
+      });
+    });
+
+    // checkbox -> save set log
+    $$('#workoutDetail .set-item .chk').forEach((chk, idx)=>{
+      chk.addEventListener('change', async ()=>{
+        const setDiv = chk.closest('.set-item');
+        setDiv.classList.toggle('done', chk.checked);
+        const exCard = chk.closest('.card');
+        const exName = exCard.querySelector('.ex-name').textContent;
+        const exSetsText = exCard.querySelector('.ex-meta').textContent;
+        const restSec = parseInt(exCard.querySelector('.ex-rest').value||60);
+        const achievedReps = parseInt(setDiv.querySelector('.rep-in').value||0);
+        const achievedWeight = parseFloat(setDiv.querySelector('.kg-in').value||0);
+        await saveSetLog(module, week, day, exName, idx+1, restSec, chk.checked, achievedReps, achievedWeight);
+        await drawCharts();
+      });
+    });
+
+    $('#saveWorkoutBtn').addEventListener('click', async ()=>{
+      // just save all set fields (even unchecked) as current state
+      const promises = [];
+      $$('#workoutDetail .set-item').forEach((setDiv, idx)=>{
+        const exCard = setDiv.closest('.card');
+        const exName = exCard.querySelector('.ex-name').textContent;
+        const restSec = parseInt(exCard.querySelector('.ex-rest').value||60);
+        const chk = setDiv.querySelector('.chk');
+        const achievedReps = parseInt(setDiv.querySelector('.rep-in').value||0);
+        const achievedWeight = parseFloat(setDiv.querySelector('.kg-in').value||0);
+        promises.push(saveSetLog(module, week, day, exName, idx+1, restSec, chk.checked, achievedReps, achievedWeight));
+      });
+      await Promise.all(promises);
+      alert('Séance sauvegardée ✅');
+      await refreshHistory();
+    });
+
+    $('#finishWorkoutBtn').addEventListener('click', async ()=>{
+      await finishOrCreateSession(week, day);
+      alert('Séance terminée et enregistrée ✅');
+      await refreshHistory(); await drawCharts();
+    });
+  }
+
+  async function startOrResumeSession(module, week, day){
+    // Create session if none today for same S/J
+    const { data: existing } = await supa.from('sessions').select('*').eq('user_id', state.user.id).eq('module', module).eq('week', week).eq('day', day).is('finished_at', null).limit(1);
+    if(!existing || existing.length===0){
+      await supa.from('sessions').insert({ user_id: state.user.id, module, week, day });
+    }
+  }
+
+  async function finishOrCreateSession(week, day){
+    const module = state.currentModule;
+    const { data: open } = await supa.from('sessions').select('id').eq('user_id', state.user.id).eq('module', module).eq('week', week).eq('day', day).is('finished_at', null).limit(1);
+    if(open && open.length){
+      // compute volume
+      const { data: sets } = await supa.from('set_logs').select('*').eq('user_id', state.user.id).in('session_id', [open[0].id]);
+      const total = (sets||[]).reduce((s,r)=> s + (Number(r.achieved_reps||0)*Number(r.achieved_weight||0)), 0);
+      await supa.from('sessions').update({ finished_at: new Date().toISOString(), total_volume: total }).eq('id', open[0].id);
+      await supa.from('progress_metrics').insert({ user_id: state.user.id, date: new Date().toISOString().slice(0,10), metric:'volume_total', value: total });
+    } else {
+      const { data: ins } = await supa.from('sessions').insert({ user_id: state.user.id, module, week, day, finished_at: new Date().toISOString() }).select('id').single();
+      if(ins?.id){ await supa.from('progress_metrics').insert({ user_id: state.user.id, date: new Date().toISOString().slice(0,10), metric:'volume_total', value: 0 }); }
+    }
+  }
+
+  async function saveSetLog(module, week, day, exName, setIndex, restSeconds, done, reps, weight){
+    // find open session or create
+    let { data: sess } = await supa.from('sessions').select('id').eq('user_id', state.user.id).eq('module', module).eq('week', week).eq('day', day).is('finished_at', null).limit(1);
+    let session_id = sess && sess[0]?.id;
+    if(!session_id){
+      const { data: ins } = await supa.from('sessions').insert({ user_id: state.user.id, module, week, day }).select('id').single();
+      session_id = ins?.id;
+    }
+
+    // upsert set log (unique by session_id + exercise + set_index)
+    const { data: existing } = await supa.from('set_logs').select('*').eq('user_id', state.user.id).eq('session_id', session_id).eq('exercise', exName).eq('set_index', setIndex).limit(1);
+    const row = { session_id, user_id: state.user.id, exercise: exName, set_index: setIndex, rest_seconds: restSeconds, done, achieved_reps: reps, achieved_weight: weight, completed_at: done? new Date().toISOString(): null };
+    if(existing && existing.length){ await supa.from('set_logs').update(row).eq('id', existing[0].id); }
+    else { await supa.from('set_logs').insert(row); }
+  }
+
+  // ==============================
+  // 📊 PROGRESSION
+  // ==============================
+  async function drawCharts(){
+    if(!state.user) return;
+    const { data: sessions } = await supa.from('sessions').select('*').eq('user_id', state.user.id).order('started_at', { ascending: true });
+    const { data: metrics } = await supa.from('progress_metrics').select('*').eq('user_id', state.user.id).order('date', { ascending: true });
+
+    // KPIs
+    $('#kpiSessions').textContent = (sessions||[]).filter(s=>s.finished_at).length;
+    const vol = (sessions||[]).reduce((s,x)=> s + Number(x.total_volume||0), 0);
+    $('#kpiVolume').textContent = Math.round(vol);
+    const bestRower = (metrics||[]).filter(m=>m.metric.startsWith('rameur_')).sort((a,b)=> Number(a.value)-Number(b.value))[0]?.value;
+    $('#kpiRower').textContent = bestRower? `${bestRower}s` : '—';
+
+    // Volume chart
+    const volData = (sessions||[]).filter(s=>s.finished_at).map(s=>({ x: new Date(s.finished_at).toISOString().slice(0,10), y: Number(s.total_volume||0) }));
+    chartify('chartVolume', volData, 'Volume total / séance');
+
+    // Rower chart (if user logs metrics named rameur_*)
+    const rower = (metrics||[]).filter(m=>m.metric.startsWith('rameur_')).map(m=>({ x: m.date, y: Number(m.value) }));
+    chartify('chartRower', rower, 'Rameur – temps (sec)');
+
+    // Table detailed
+    const { data: sets } = await supa.from('set_logs').select('*').eq('user_id', state.user.id).order('completed_at', { ascending:false }).limit(200);
+    const tbody = $('#progressTable tbody'); tbody.innerHTML = '';
+    (sets||[]).forEach(r=>{
+      const vol = Number(r.achieved_reps||0) * Number(r.achieved_weight||0);
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${r.completed_at? fmtDate(r.completed_at): ''}</td><td>${r.exercise}</td><td>${r.set_index}</td><td>${r.achieved_reps||''}</td><td>${r.achieved_weight||''}</td><td>${Math.round(vol)}</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function chartify(canvasId, xy, label){
+    const ctx = document.getElementById(canvasId).getContext('2d');
+    state.charts[canvasId]?.destroy?.();
+    state.charts[canvasId] = new Chart(ctx, {
+      type:'line', data:{ labels: xy.map(p=>p.x), datasets:[{ label, data: xy.map(p=>p.y), tension:.25, pointRadius:3, borderWidth:2, fill:false }] },
+      options:{ responsive:true, maintainAspectRatio:false, scales:{ y:{ beginAtZero:true } } }
+    });
+  }
+
+  // ==============================
+  // 🧾 HISTORIQUE
+  // ==============================
+  async function refreshHistory(){
+    const { data } = await supa.from('sessions').select('*').eq('user_id', state.user.id).order('finished_at', { ascending:false }).limit(15);
+    const tbody = $('#historyTable tbody'); tbody.innerHTML='';
+    (data||[]).forEach(s=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${s.finished_at? fmtDate(s.finished_at): ''}</td><td>${s.module}</td><td>S${s.week}</td><td>J${s.day}</td><td>${Math.round(s.total_volume||0)}</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  // ==============================
+  // 📝 NOTES
+  // ==============================
+  $('#saveNoteBtn').addEventListener('click', async ()=>{
+    const content = $('#noteInput').value.trim(); if(!content) return;
+    await supa.from('notes').insert({ user_id: state.user.id, content });
+    $('#noteInput').value='';
+    loadNotes();
+  });
+  async function loadNotes(){
+    const { data } = await supa.from('notes').select('*').eq('user_id', state.user.id).order('created_at', { ascending:false }).limit(50);
+    const wrap = $('#notesList'); wrap.innerHTML='';
+    (data||[]).forEach(n=>{
+      const div = document.createElement('div'); div.className='card';
+      div.innerHTML = `<div class='row'><div class='muted'>${fmtDate(n.created_at)}</div><div class='spacer'></div><button class='ghost' data-id='${n.id}'>🗑️</button></div><div>${n.content}</div>`;
+      wrap.appendChild(div);
+    });
+    // delete handlers
+    $$('#notesList button[data-id]').forEach(btn=>btn.addEventListener('click', async ()=>{ await supa.from('notes').delete().eq('id', btn.dataset.id); loadNotes(); }));
+  }
+
+  // ==============================
+  // ⚙️ SETTINGS
+  // ==============================
+  function loadSettingsUI(){
+    $('#startDate').value = state.profile?.program_start_date || '';
+  }
+  $('#saveSettingsBtn').addEventListener('click', async ()=>{
+    const program_start_date = $('#startDate').value || null;
+    const theme = document.documentElement.classList.contains('light') ? 'light':'dark';
+    const { error } = await supa.from('profiles').update({ program_start_date, theme }).eq('id', state.user.id);
+    if(error) alert(error.message); else { state.programStart = program_start_date? new Date(program_start_date): null; loadDashboard(); alert('Réglages enregistrés ✅'); }
+  });
+
+  $('#themeToggle').addEventListener('click', ()=>{
+    const isLight = document.documentElement.classList.toggle('light');
+    applyTheme(isLight?'light':'dark');
+  });
+
+  // ==============================
+  // 📥 IMPORT / EXPORT MODULES
+  // ==============================
+  $('#importJson').addEventListener('change', async (e)=>{
+    const file = e.target.files?.[0]; if(!file) return;
+    const txt = await file.text();
+    try{
+      const json = JSON.parse(txt);
+      // expect { name, weeks:{ [week]: { 1:{title,exercises:[]}, 2:{...}, 3:{...} } } }
+      if(!json.name || !json.weeks) throw new Error('JSON invalide');
+      state.modules[json.name] = { weeks: json.weeks };
+      state.currentModule = json.name;
+      populateWorkouts(); loadDashboard();
+      alert('Module importé ✅');
+    }catch(err){ alert('Erreur: '+err.message); }
+  });
+
+  $('#exportJsonBtn').addEventListener('click', ()=>{
+    const mod = state.modules[state.currentModule];
+    const data = { name: state.currentModule, weeks: mod.weeks };
+    const blob = new Blob([JSON.stringify(data,null,2)], { type:'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href=url; a.download = (state.currentModule.replace(/\s+/g,'_'))+'.json'; a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  // ==============================
+  // 🚀 INIT
+  // ==============================
+  (async function init(){
+    applyTheme(localStorage.getItem('theme')||'dark');
+    // show auth if not connected
+    const { data: { session } } = await supa.auth.getSession();
+    if(!session){ $('#view-auth').classList.remove('hidden'); document.querySelector('nav.sidebar').style.display='none'; }
+    await refreshAuthUI();
+  })();
+
+  </script>
+</body>
+</html>
